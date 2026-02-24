@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gantt – Monthly Bars (Keep Styles & Tooltip)</title>
+<style>
+  :root{
+    /* Left table widths */
+    --w-project: 160; --w-owner: 100; --w-dept: 100; --w-phase: 100;
+    --w-status: 100; --w-start: 100; --w-end: 100;
+    --left-w: calc(var(--w-project)*1px + var(--w-owner)*1px + var(--w-dept)*1px +
+                   var(--w-phase)*1px + var(--w-status)*1px + var(--w-start)*1px +
+                   var(--w-end)*1px);
+
+    /* Row & bar sizes */
+    --row-h: 38px;
+    --bar-h: 26px;
+
+    /* Month column width (tweak to fit more/less on screen) */
+    --month-w: 56px;
+
+    /* Headers (Year + Month only) */
+    --year-h: 20px;
+    --month-h: 20px;
+    --header-offset: calc(var(--year-h) + var(--month-h) + 2px); /* 2 borders */
+
+    /* Colors / elevation */
+    --grid:#e5e7eb;        /* borders */
+    --grid-soft:#f1f5f9;   /* row separators */
+    --muted:#4b5563; --muted-2:#6b7280;
+    --shadow:0 6px 18px rgba(2,6,23,.08);
+  }
+
+  *{ box-sizing:border-box }
+  body{ margin:0; font:14px/1.35 ui-sans-serif,system-ui; background:#f9fafb; color:#1f2937 }
+
+  .container{
+    max-width:1600px; margin:32px auto; padding:24px;
+    background:#fff; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.08);
+  }
+  .container h2{ margin:0 0 16px; font:700 18px/1.2 ui-sans-serif; color:#111827 }
+
+  /* Board layout */
+  .gantt{
+    display:grid; grid-template-columns:var(--left-w) 1fr;
+    max-height:80vh; overflow:auto; border:1px solid var(--grid); border-radius:8px;
+  }
+
+  /* LEFT: 7 columns */
+  .left{
+    position:sticky; left:0; z-index:3; background:#fff;
+    border-right:1px solid var(--grid);
+    padding-top:var(--header-offset); /* aligns with timeline headers */
+  }
+  .left .head, .left .row{
+    display:grid; align-items:center;
+    grid-template-columns:
+      calc(var(--w-project)*1px) calc(var(--w-owner)*1px) calc(var(--w-dept)*1px)
+      calc(var(--w-phase)*1px)   calc(var(--w-status)*1px) calc(var(--w-start)*1px)
+      calc(var(--w-end)*1px);
+  }
+  .left .head{
+    position:sticky; top:0; z-index:4; background:#fff;
+    height:var(--year-h); border-bottom:1px solid var(--grid);
+  }
+  .left .head div{ font:700 12px/1 ui-sans-serif; padding:0 8px; color:#374151 }
+  .left .row div{
+    height:var(--row-h); display:flex; align-items:center; padding:0 8px;
+    border-bottom:1px dashed var(--grid-soft);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px;
+  }
+
+  /* RIGHT: timeline */
+  .timeline{ position:relative; overflow-x:auto; overflow-y:visible; background:#fff }
+
+  .year-row{
+    position:sticky; top:0; z-index:3; height:var(--year-h);
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+    background:#fff; border-bottom:1px solid var(--grid);
+    font:700 12px/1 ui-sans-serif; color:#374151; align-items:center;
+  }
+  .year-cell{ display:flex; align-items:center; justify-content:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+  .month-row{
+    position:sticky; top:var(--year-h); z-index:3; height:var(--month-h);
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+    background:#fff; border-bottom:1px solid var(--grid);
+    font:600 11px/1 ui-sans-serif; color:var(--muted); align-items:center; letter-spacing:.2px;
+  }
+  .month-cell{ display:flex; align-items:center; justify-content:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+  /* Monthly grid (no vertical lines, only row separators) */
+  .grid{
+    margin-top:var(--header-offset);
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+  }
+  .grid .row{ display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w) }
+  .grid .col{
+    height:var(--row-h);
+    border-left:none;                         /* no vertical grid lines */
+    border-bottom:1px dashed var(--grid-soft);/* keep horizontal row separators */
+  }
+
+  /* Bars layer starts right below the headers */
+  .bars{ position:absolute; inset:var(--header-offset) 0 0 0; }
+  .bar{
+    position:absolute; height:var(--bar-h); border-radius:999px; box-shadow:var(--shadow);
+    display:flex; align-items:center; overflow:hidden; color:#fff; font-size:12px; padding:0 8px;
+    cursor:pointer; transition:transform .08s ease, filter .18s ease;
+    /* gradient style preserved */
+    background: linear-gradient(135deg, #3b82f6 0%, rgba(0,0,0,.12) 100%); /* color set via JS */
+  }
+  .bar:hover{ transform:translateY(-2px); filter:brightness(1.03) }
+
+  .today{ position:absolute; top:var(--header-offset); bottom:0; width:2px; background:#ef4444 }
+
+  .legend{
+    display:flex; flex-wrap:wrap; gap:14px; align-items:center;
+    padding:10px 16px; margin-top:16px; border-top:1px solid var(--grid);
+    font-size:12px; color:var(--muted-2)
+  }
+  .legend-item{ display:flex; align-items:center; gap:6px }
+  .dot{ width:12px; height:12px; border-radius:999px; box-shadow:var(--shadow) }
+
+  /* Tooltip — bottom of cursor (unchanged layout/content) */
+  .tooltip{
+    position:fixed; left:0; top:0; transform:translate(-50%,0);
+    pointer-events:none; background:#111827; color:#f9fafb;
+    padding:10px 12px; border-radius:10px; font-size:12px; line-height:1.4;
+    box-shadow:0 10px 30px rgba(0,0,0,.18);
+    opacity:0; transition:opacity .18s ease; max-width:320px; z-index:9999;
+  }
+  .tooltip.visible{ opacity:1 }
+  .tooltip .t-title{ font-weight:700; margin-bottom:6px; white-space:nowrap }
+  .tooltip .tgrid{ display:grid; grid-template-columns:auto 1fr; gap:4px 12px }
+  .tooltip .tgrid div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+  /* Scrollbars */
+  .timeline::-webkit-scrollbar,.gantt::-webkit-scrollbar{ height:10px; width:10px }
+  .timeline::-webkit-scrollbar-thumb,.gantt::-webkit-scrollbar-thumb{ background:#e5e7eb; border-radius:999px; border:2px solid #fff }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h2>Project Timeline</h2>
+
+    <div class="gantt">
+      <!-- LEFT TABLE -->
+      <div class="left">
+        <div class="head">
+          <div>Project</div><div>Owner</div><div>Dept</div><div>Phase</div><div>Status</div><div>Start</div><div>End</div>
+        </div>
+        <div id="leftRows"></div>
+      </div>
+
+      <!-- RIGHT TIMELINE -->
+      <div class="timeline">
+        <div class="year-row"  id="yearRow"></div>
+        <div class="month-row" id="monthRow"></div>
+        <div class="grid"      id="grid"></div>
+        <div class="bars"      id="bars"></div>
+        <div class="today"     id="todayLine"></div>
+      </div>
+    </div>
+
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+<script>
+/* ===== Sample data (unchanged schema) ===== */
+const tasks = [
+  {project:"UX Research",owner:"Saphia",dept:"Design",phase:"Discovery",status:"Done",start:"2025-09-01",end:"2025-09-09"},
+  {project:"Wireframes",owner:"Saphia",dept:"Design",phase:"Design",status:"In Progress",start:"2025-09-05",end:"2025-09-15"},
+  {project:"API Contracts",owner:"Dev A",dept:"Eng",phase:"Dev",status:"Review",start:"2025-09-10",end:"2025-09-14"},
+  {project:"Frontend Build",owner:"Dev B",dept:"Eng",phase:"Dev",status:"Active",start:"2025-09-15",end:"2025-09-26"},
+  {project:"Integration Tests",owner:"QA Team",dept:"QA",phase:"Test",status:"Pending",start:"2025-09-25",end:"2025-10-03"},
+  {project:"Launch",owner:"All",dept:"Ops",phase:"Release",status:"Planned",start:"2025-10-07",end:"2025-10-07"}
+];
+
+/* ===== Helpers ===== */
+const parse = s => new Date(s + 'T00:00');
+const esc = s => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+/* Month math */
+const monthDiff = (a,b) => (b.getFullYear()-a.getFullYear())*12 + (b.getMonth()-a.getMonth());
+const addMonths = (d,n) => new Date(d.getFullYear(), d.getMonth()+n, 1);
+
+/* ===== Range (monthly) ===== */
+const minStart = tasks.reduce((m,t)=> parse(t.start) < m ? parse(t.start) : m, parse(tasks[0].start));
+const maxEnd   = tasks.reduce((m,t)=> parse(t.end)   > m ? parse(t.end)   : m, parse(tasks[0].end));
+const chartStart = new Date(minStart.getFullYear(), minStart.getMonth(), 1);                 // first of first month
+const chartEnd   = new Date(maxEnd.getFullYear(),   maxEnd.getMonth()+1, 1);                 // first of month after last
+const totalMonths = monthDiff(chartStart, chartEnd);                                         // exclusive end
+
+/* ===== DOM ===== */
+const leftRows = document.getElementById('leftRows');
+const yearRow  = document.getElementById('yearRow');
+const monthRow = document.getElementById('monthRow');
+const gridEl   = document.getElementById('grid');
+const barsEl   = document.getElementById('bars');
+const legendEl = document.getElementById('legend');
+const tipEl    = document.getElementById('tooltip');
+
+/* ===== Left table rows ===== */
+for(const t of tasks){
+  const r = document.createElement('div'); r.className = 'row';
+  r.innerHTML = `
+    <div>${esc(t.project)}</div><div>${esc(t.owner)}</div><div>${esc(t.dept)}</div>
+    <div>${esc(t.phase)}</div><div>${esc(t.status)}</div><div>${esc(t.start)}</div><div>${esc(t.end)}</div>`;
+  leftRows.appendChild(r);
+}
+
+/* ===== Monthly grid rows (one column per month) ===== */
+for(let r=0; r<tasks.length; r++){
+  const row = document.createElement('div'); row.className = 'row';
+  for(let i=0; i<totalMonths; i++){
+    const c = document.createElement('div'); c.className = 'col';
+    row.appendChild(c);
+  }
+  gridEl.appendChild(row);
+}
+
+/* ===== Year + Month headers (spans across months) ===== */
+(function buildYearMonth(){
+  let curYear = chartStart.getFullYear(), yearStartIdx = 0;
+
+  for(let i=0; i<totalMonths; i++){
+    const d = addMonths(chartStart, i);
+    const y = d.getFullYear();
+
+    /* Month cell (3-letter) */
+    const mcell = document.createElement('div');
+    mcell.className = 'month-cell';
+    mcell.textContent = d.toLocaleDateString(undefined, { month:'short' });
+    monthRow.appendChild(mcell);
+
+    /* Close and create year span on boundary/end */
+    const isLast = (i === totalMonths - 1);
+    const nextY = addMonths(chartStart, i+1).getFullYear();
+    if (y !== curYear || isLast){
+      const yearCell = document.createElement('div');
+      yearCell.className = 'year-cell';
+      yearCell.textContent = String(curYear);
+      yearCell.style.gridColumn = `${yearStartIdx + 1} / ${i + 2}`; // exclusive end
+      yearRow.appendChild(yearCell);
+      curYear = nextY;
+      yearStartIdx = i + 1;
+    }
+  }
+})();
+
+/* ===== Bars (monthly placement, keep style/tooltip) ===== */
+const cs = getComputedStyle(document.documentElement);
+const monthW = parseInt(cs.getPropertyValue('--month-w'),10);
+const rowH   = parseInt(cs.getPropertyValue('--row-h'),10);
+const barH   = parseInt(cs.getPropertyValue('--bar-h'),10);
+
+function colorFor(dept){
+  const d = String(dept||'').toLowerCase();
+  if(d.startsWith('design')) return '#3b82f6';
+  if(d.startsWith('eng'))    return '#22c55e';
+  if(d.startsWith('qa') || d.startsWith('ops')) return '#f59e0b';
+  return '#6b7280';
+}
+
+tasks.forEach((t,idx)=>{
+  const s = parse(t.start), e = parse(t.end);
+
+  // Align to first day of month for start/end
+  const sMonth = new Date(s.getFullYear(), s.getMonth(), 1);
+  const eMonth = new Date(e.getFullYear(), e.getMonth(), 1);
+
+  const startM = monthDiff(chartStart, sMonth);
+  const endM   = monthDiff(chartStart, eMonth);
+
+  const left  = startM * monthW;
+  const width = Math.max((endM - startM + 1) * monthW, monthW); // at least 1 month
+
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.style.left  = left + 'px';
+  bar.style.top   = (idx*rowH + (rowH - barH)/2) + 'px';       // centered in row
+  bar.style.width = width + 'px';
+  const color = colorFor(t.dept);
+  bar.style.background = `linear-gradient(135deg, ${color} 0%, rgba(0,0,0,.12) 100%)`;
+  bar.textContent = t.dept;  // label inside bar (unchanged)
+
+  /* Tooltip (unchanged content/design) */
+  bar.addEventListener('pointerenter', ev => showTip(ev, t));
+  bar.addEventListener('pointermove',  ev => moveTip(ev));
+  bar.addEventListener('pointerleave', hideTip);
+
+  barsEl.appendChild(bar);
+});
+
+/* ===== Today line (positioned by current month center) ===== */
+(function(){
+  const today = new Date();
+  if(today < chartStart || today >= chartEnd) return;
+  const monthIndex = monthDiff(chartStart, new Date(today.getFullYear(), today.getMonth(), 1));
+  document.getElementById('todayLine').style.left = (monthIndex*monthW + monthW/2) + 'px';
+})();
+
+/* ===== Legend (auto by Dept) ===== */
+const seen = new Map();
+for(const t of tasks){ if(!seen.has(t.dept)) seen.set(t.dept, colorFor(t.dept)); }
+for(const [dept,color] of seen){
+  const item = document.createElement('div'); item.className = 'legend-item';
+  item.innerHTML = `<span class="dot" style="background:${color}"></span><span>${esc(dept)}</span>`;
+  legendEl.appendChild(item);
+}
+
+/* ===== Tooltip (same layout/info as before) ===== */
+let hideTimer = null;
+function showTip(ev, t){
+  tipEl.innerHTML = `
+    <div class="t-title">${esc(t.project)}</div>
+    <div class="tgrid">
+      <div>Dept</div><div>${esc(t.dept||'—')}</div>
+      <div>Owner</div><div>${esc(t.owner||'—')}</div>
+      <div>Phase</div><div>${esc(t.phase||'—')}</div>
+      <div>Status</div><div>${esc(t.status||'—')}</div>
+      <div>Start</div><div>${esc(t.start)}</div>
+      <div>End</div><div>${esc(t.end)}</div>
+    </div>`;
+  if(hideTimer){ clearTimeout(hideTimer); hideTimer=null; }
+  tipEl.classList.add('visible'); tipEl.setAttribute('aria-hidden','false');
+  moveTip(ev);
+}
+function moveTip(ev){
+  const OFFSET = 2, PAD = 8;
+  const {clientX:x, clientY:y} = ev, {innerWidth:w, innerHeight:h} = window;
+  const r = tipEl.getBoundingClientRect(), halfW = r.width/2 || 0, fullH = r.height || 0;
+  let tx = x, ty = y + OFFSET;
+  tx = Math.max(PAD + halfW, Math.min(w - PAD - halfW, tx));
+  if(ty + fullH + PAD > h) ty = Math.max(PAD, h - PAD - fullH);
+  tipEl.style.left = tx + 'px'; tipEl.style.top = ty + 'px';
+}
+function hideTip(){
+  tipEl.classList.remove('visible');
+  hideTimer = setTimeout(()=>{ tipEl.setAttribute('aria-hidden','true'); hideTimer=null; }, 200);
+}
+</script>
+</body>
+</html>

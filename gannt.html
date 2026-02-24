@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gantt – 7 Columns with Legend</title>
+<style>
+  :root{
+    --w-project: 240; --w-owner: 120; --w-dept: 120; --w-phase: 120;
+    --w-status: 120; --w-start: 120; --w-end: 120;
+    --left-w: calc(var(--w-project)*1px + var(--w-owner)*1px + var(--w-dept)*1px +
+                  var(--w-phase)*1px + var(--w-status)*1px + var(--w-start)*1px +
+                  var(--w-end)*1px);
+
+    --row-h: 44px; --bar-h: 28px; --day-w: 32px;
+    --date-h: 32px; --date-offset: calc(var(--date-h) + 1px);
+
+    --grid:#e5e7eb; --grid-soft:#f1f5f9;
+    --accent:#3b82f6;   /* Design */
+    --accent-2:#22c55e; /* Eng */
+    --accent-3:#f59e0b; /* QA/Ops */
+    --shadow:0 6px 18px rgba(2,6,23,.08);
+  }
+
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.35 ui-sans-serif,system-ui;background:#fff;color:#1f2937}
+
+  .gantt{display:grid;grid-template-columns:var(--left-w) 1fr;max-height:80vh;overflow:auto}
+  .left{position:sticky;left:0;z-index:3;background:#fff;border-right:1px solid var(--grid);padding-top:var(--date-offset)}
+  .left .head,.left .row{
+    display:grid;
+    grid-template-columns:calc(var(--w-project)*1px) calc(var(--w-owner)*1px)
+                         calc(var(--w-dept)*1px) calc(var(--w-phase)*1px)
+                         calc(var(--w-status)*1px) calc(var(--w-start)*1px)
+                         calc(var(--w-end)*1px);
+    align-items:center;
+  }
+  .left .head{position:sticky;top:0;z-index:4;background:#fff;border-bottom:1px solid var(--grid);height:var(--date-h)}
+  .left .head div{font-weight:700;font-size:12px;padding:0 8px;color:#374151}
+  .left .row div{height:var(--row-h);display:flex;align-items:center;padding:0 8px;
+    border-bottom:1px dashed var(--grid-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+
+  .timeline{position:relative;overflow-x:auto;overflow-y:visible;background:#fff}
+  .date-row{position:sticky;top:0;z-index:2;height:var(--date-h);
+    display:grid;grid-auto-flow:column;grid-auto-columns:var(--day-w);
+    background:#fff;border-bottom:1px solid var(--grid)}
+  .date-cell{font-size:11px;color:#6b7280;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--grid)}
+
+  .grid{margin-top:var(--date-offset);display:grid;grid-auto-flow:column;grid-auto-columns:var(--day-w)}
+  .grid .row{display:grid;grid-auto-flow:column;grid-auto-columns:var(--day-w)}
+  .grid .col{height:var(--row-h);border-left:1px solid var(--grid);border-bottom:1px dashed var(--grid-soft)}
+
+  .bars{position:absolute;inset:var(--date-offset) 0 0 0}
+  .bar{position:absolute;height:var(--bar-h);border-radius:999px;box-shadow:var(--shadow);
+    display:flex;align-items:center;overflow:hidden;color:#fff;font-size:12px;padding:0 8px}
+  .today{position:absolute;top:var(--date-offset);bottom:0;width:2px;background:#ef4444}
+
+  /* Legend */
+  .legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+    padding:10px 16px;border-top:1px solid var(--grid);font-size:12px;color:#6b7280}
+  .legend-item{display:flex;align-items:center;gap:6px}
+  .dot{width:12px;height:12px;border-radius:999px;box-shadow:var(--shadow)}
+</style>
+</head>
+<body>
+  <div class="gantt">
+    <div class="left">
+      <div class="head">
+        <div>Project</div><div>Owner</div><div>Dept</div><div>Phase</div><div>Status</div><div>Start</div><div>End</div>
+      </div>
+      <div id="leftRows"></div>
+    </div>
+    <div class="timeline">
+      <div class="date-row" id="dateRow"></div>
+      <div class="grid" id="grid"></div>
+      <div class="bars" id="bars"></div>
+      <div class="today" id="todayLine"></div>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+
+<script>
+const tasks = [
+  {project:"UX Research",owner:"Saphia",dept:"Design",phase:"Discovery",status:"Done",start:"2025-09-01",end:"2025-09-09"},
+  {project:"Wireframes",owner:"Saphia",dept:"Design",phase:"Design",status:"In Progress",start:"2025-09-05",end:"2025-09-15"},
+  {project:"API Contracts",owner:"Dev A",dept:"Eng",phase:"Dev",status:"Review",start:"2025-09-10",end:"2025-09-14"},
+  {project:"Frontend Build",owner:"Dev B",dept:"Eng",phase:"Dev",status:"Active",start:"2025-09-15",end:"2025-09-26"},
+  {project:"Integration Tests",owner:"QA Team",dept:"QA",phase:"Test",status:"Pending",start:"2025-09-25",end:"2025-10-03"},
+  {project:"Launch",owner:"All",dept:"Ops",phase:"Release",status:"Planned",start:"2025-10-07",end:"2025-10-07"}
+];
+const parse=s=>new Date(s+'T00:00'); const dayDiff=(a,b)=>(b-a)/86400000;
+const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const minStart=tasks.reduce((m,t)=>parse(t.start)<m?parse(t.start):m,parse(tasks[0].start));
+const maxEnd=tasks.reduce((m,t)=>parse(t.end)>m?parse(t.end):m,parse(tasks[0].end));
+const chartStart=addDays(minStart,-1), chartEnd=addDays(maxEnd,2);
+const totalDays=Math.round(dayDiff(chartStart,chartEnd))+1;
+
+const leftRows=document.getElementById('leftRows');
+const gridEl=document.getElementById('grid'); const dateRow=document.getElementById('dateRow'); const bars=document.getElementById('bars');
+tasks.forEach(t=>{
+  const r=document.createElement('div');r.className="row";
+  r.innerHTML=`<div>${t.project}</div><div>${t.owner}</div><div>${t.dept}</div>
+               <div>${t.phase}</div><div>${t.status}</div><div>${t.start}</div><div>${t.end}</div>`;
+  leftRows.appendChild(r);
+});
+for(let r=0;r<tasks.length;r++){
+  const row=document.createElement('div');row.className="row";
+  for(let i=0;i<totalDays;i++){const c=document.createElement('div');c.className="col";row.appendChild(c);}
+  gridEl.appendChild(row);
+}
+for(let i=0;i<totalDays;i++){
+  const d=addDays(chartStart,i);const c=document.createElement('div');c.className="date-cell";
+  c.textContent=d.toLocaleDateString(undefined,{month:'short',day:'2-digit'});dateRow.appendChild(c);
+}
+const cs=getComputedStyle(document.documentElement); const dayW=parseInt(cs.getPropertyValue('--day-w'),10);
+const rowH=parseInt(cs.getPropertyValue('--row-h'),10); const barH=parseInt(cs.getPropertyValue('--bar-h'),10);
+const dateOff=parseInt(cs.getPropertyValue('--date-h'),10)+1;
+tasks.forEach((t,idx)=>{
+  const s=parse(t.start),e=parse(t.end);const startOffset=Math.round(dayDiff(chartStart,s));
+  const endOffset=Math.round(dayDiff(chartStart,e));
+  const left=startOffset*dayW;const width=(endOffset-startOffset+1)*dayW;
+  const bar=document.createElement('div');bar.className="bar";
+  bar.style.left=left+"px";bar.style.top=(idx*rowH+(dateOff+(rowH-barH)/2))+"px";bar.style.width=width+"px";
+  bar.style.background=`linear-gradient(135deg, ${getColor(t.dept)} 0%, rgba(0,0,0,.12) 100%)`;
+  bar.textContent=t.dept;bars.appendChild(bar);
+});
+(function placeToday(){const today=new Date();if(today<chartStart||today>chartEnd)return;
+  document.getElementById('todayLine').style.left=(dayDiff(chartStart,today)*dayW+dayW/2)+"px";})();
+function getColor(dept){
+  const d=String(dept||'').toLowerCase();
+  if(d.startsWith("design")) return "#3b82f6";
+  if(d.startsWith("eng")) return "#22c55e";
+  if(d.startsWith("qa")||d.startsWith("ops")) return "#f59e0b";
+  return "#6b7280";
+}
+/* === Legend build === */
+const legend=document.getElementById('legend');
+const seen=new Map();
+for(const t of tasks){if(!seen.has(t.dept)) seen.set(t.dept,getColor(t.dept));}
+for(const [dept,color] of seen){
+  const item=document.createElement('div');item.className="legend-item";
+  item.innerHTML=`<span class="dot" style="background:${color}"></span><span>${dept}</span>`;
+  legend.appendChild(item);
+}
+</script>
+</body>
+</html>

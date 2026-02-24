@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Projects by Start Month – Container Widget</title>
+<style>
+  :root{
+    /* Base palette */
+    --bg:#ffffff;
+    --text:#111827;           /* gray-900 */
+    --muted:#6b7280;          /* gray-600 */
+    --grid:#e5e7eb;           /* gray-200 */
+    --grid-soft:#f1f5f9;      /* gray-100 */
+
+    /* Category color fallbacks (items can override) */
+    --accent:#3b82f6;         /* blue-500 */
+    --accent-2:#22c55e;       /* green-500 */
+    --accent-3:#f59e0b;       /* amber-500 */
+
+    /* Elevation + rounding */
+    --shadow:0 10px 28px rgba(2,6,23,.10);            /* outer soft */
+    --inset: inset 0 1px 0 rgba(17,24,39,.06),
+             inset 0 -1px 0 rgba(17,24,39,.04);       /* unified inner shadow */
+    --radius:14px;
+
+    /* Canvas sizing */
+    --row-h:58px;
+    --month-w:160px;
+    --marker-size:24px;
+
+    /* Left columns total width (computed in JS) */
+    --left-w:980px;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:linear-gradient(#fafafa,#ffffff);
+    color:var(--text);
+    font:16px/1.45 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+  }
+
+  /* ===== Container widget shell ===== */
+  .widget{
+    width:100%;
+    max-width: 1560px;              /* feel free to change */
+    margin:16px auto;
+    padding:16px;
+  }
+  .card{
+    width:100%;
+    background:var(--bg);
+    border:1px solid #f3f4f6;
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+  }
+  .header{
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    padding:18px 20px;
+    border-bottom:1px solid #f3f4f6;
+    box-shadow: var(--inset);       /* consistent inner shadow */
+  }
+  .header h1{
+    margin:0;
+    font-size:20px;
+    font-weight:800;
+    letter-spacing:.2px}
+  
+    .meta{
+    color:var(--muted);
+    font-size:14px}
+
+  /* ===== Board (timeline + sidebar) ===== */
+  .board{
+    display:grid;
+    grid-template-columns: var(--left-w) 1fr;
+    max-height:70vh;               /* container-friendly height */
+    overflow:auto;
+  }
+
+  /* LEFT: 7 columns (sticky) */
+  .left{
+    position:sticky; left:0; z-index:5;
+    background:#fff;
+    border-right:1px solid #f3f4f6;
+  }
+  .left-row, .left-head{
+    display:grid;
+    grid-template-columns: var(--left-template);
+    align-items:center;
+  }
+  .left-head{
+    position:sticky; top:0; z-index:6;
+    background:#fff; border-bottom:1px solid #f3f4f6;
+    height:42px; font-size:14px; color:#374151; font-weight:800;
+    box-shadow: var(--inset);       /* unified inner shadow */
+  }
+  .left-cell, .left-hcell{
+    padding:0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    border-bottom:1px dashed var(--grid-soft);
+    height:var(--row-h); display:flex; align-items:center;
+  }
+
+  /* RIGHT pane */
+  .right{ position:relative; overflow:auto; background:#fff; }
+
+  /* Sticky headers: Year row above Month row (consistent inner shadows) */
+  .years-head{
+    position:sticky; top:0; z-index:4; background:#fff;
+    border-bottom:1px solid #f3f4f6;
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+    height:36px; font-weight:800; font-size:14px; color:#374151;
+    box-shadow: var(--inset);
+  }
+  .year-cell{
+    display:flex; align-items:center; justify-content:center;
+    border-left:1px solid var(--grid);
+    background:linear-gradient(180deg, rgba(2,6,23,.02), rgba(2,6,23,0) 60%);
+  }
+
+  .months-head{
+    position:sticky; top:36px; z-index:4; background:#fff;
+    border-bottom:1px solid #f3f4f6;
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+    height:40px;
+    box-shadow: var(--inset);
+  }
+  .month-cell{
+    display:flex;align-items:center;justify-content:center;
+    font-size:13px;color:#374151;border-left:1px solid var(--grid);
+    background:linear-gradient(180deg, rgba(2,6,23,.02), rgba(2,6,23,0) 60%);
+  }
+
+  /* Row grid behind markers — consistent inset shadows */
+  .rows{ position:relative; }
+  .row-grid{
+    display:grid; grid-auto-flow:column; grid-auto-columns:var(--month-w);
+    height:var(--row-h);
+  }
+  .row-grid .mcol{
+    border-left:1px solid var(--grid);
+    border-bottom:1px dashed var(--grid-soft);
+    background:linear-gradient(180deg, rgba(2,6,23,.015), rgba(2,6,23,0) 60%);
+    box-shadow: var(--inset);       /* same inner shadow recipe */
+  }
+  .row-grid .mcol.is-q{
+    background:linear-gradient(180deg, rgba(2,6,23,.035), rgba(2,6,23,0) 60%);
+  }
+
+  /* Markers: circles with code text; outer elevation consistent */
+  .markers{
+    position:absolute; left:0; right:0; top:0; bottom:0;
+    pointer-events:none;
+  }
+  .marker{
+    position:absolute; width:var(--marker-size); height:var(--marker-size); border-radius:50%;
+    box-shadow:var(--shadow); pointer-events:auto; cursor:pointer;
+    transform:translateX(-50%);
+    transition:transform .1s ease, filter .18s ease;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:800; line-height:1;
+    text-shadow:0 1px 1px rgba(0,0,0,.35);
+    user-select:none;
+    background: transparent; /* gradient applied inline via JS */
+  }
+  .marker:hover{ transform:translateX(-50%) scale(1.12); filter:brightness(1.06) }
+  .marker .mtext{
+    font-size:12px;
+    padding:0 3px;
+    max-width:calc(var(--marker-size) - 4px);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .marker[data-chars="3"] .mtext{ font-size:11px; }
+  .marker[data-chars="4"] .mtext{ font-size:10px; }
+  .marker[data-chars="5"] .mtext{ font-size:9px; }
+
+  /* Tooltip (bottom of cursor; consistent) */
+  .tooltip{
+    position:fixed; left:0; top:0;
+    transform: translate(-50%, 0); /* center horizontally at left; top equals y */
+    pointer-events:none;
+    background:#111827; color:#f9fafb;
+    padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.45;
+    box-shadow:0 10px 30px rgba(0,0,0,.18);
+    opacity:0; transition:opacity .18s ease; max-width:420px;
+    will-change: left, top, opacity;
+    z-index:9999;
+  }
+  .tooltip.visible{ opacity:1; }
+  .tooltip .t-title{ font-weight:800; margin-bottom:6px; white-space:nowrap; }
+  .tooltip .tgrid{ display:grid; grid-template-columns:auto 1fr; gap:6px 14px; }
+  .tooltip .tgrid div{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Legend */
+  .legend{
+    display:flex; flex-wrap:wrap; gap:16px;
+    padding:14px 20px; border-top:1px solid #f3f4f6; background:#fafafa;
+    font-size:14px; color:#374151;
+    box-shadow: var(--inset);       /* inner shadow to match headers */
+  }
+  .legend-item{ display:flex; align-items:center; gap:8px; }
+  .legend-swatch{
+    width:18px; height:18px; border-radius:50%;
+    box-shadow:var(--shadow);
+    /* gradient applied inline to match markers */
+  }
+
+  /* Scrollbar polish */
+  .board::-webkit-scrollbar, .right::-webkit-scrollbar{height:12px;width:12px}
+  .board::-webkit-scrollbar-thumb, .right::-webkit-scrollbar-thumb{
+    background:#e5e7eb;border-radius:999px;border:2px solid #fff
+  }
+</style>
+</head>
+<body>
+  <div class="widget">
+    <div class="card">
+      <div class="header">
+        <h1>Projects by Start Month</h1>
+        <div class="meta" id="meta">Loading…</div>
+      </div>
+
+      <div class="board" id="board">
+        <!-- LEFT 7-COLUMN SIDEBAR -->
+        <div class="left">
+          <div class="left-head" id="leftHead"></div>
+          <div id="leftBody"></div>
+        </div>
+
+        <!-- RIGHT TIMELINE -->
+        <div class="right">
+          <div class="years-head" id="yearsHead"></div>
+          <div class="months-head" id="monthsHead"></div>
+          <div class="rows" id="rows"></div>
+          <div class="markers" id="markers"></div>
+          <!-- today line intentionally omitted to keep UI minimal -->
+        </div>
+      </div>
+
+      <!-- LEGEND -->
+      <div class="legend" id="legend"></div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip" role="tooltip" aria-hidden="true"></div>
+
+<script>
+/* ================== CONFIG (7 columns) ================== */
+const columns = [
+  { key:'company',  label:'Company',   width:100 },
+  { key:'unit',    label:'Business Unit',     width:150 },
+  { key:'affiliate',     label:'Affiliate',      width:100 },
+  { key:'turnaround',    label:'Turnaround',     width:100 },
+  { key:'complex',   label:'Complexity',    width:100 },
+  { key:'start',    label:'Start Date',     width:100 }, // rendered from date
+  { key:'duration',    label:'Duration',     width:100 }
+];
+
+/* ================== DATA ================== */
+/* Use "group" for legend/category (fallback to dept). Color can be set per item. */
+const items = [
+  { company:"SABIC",   unit:"Polycarbonate (PC)", affiliate:"Design",      turnaround:"Discovery", complex:"On Track",
+    start:"2025-07-10", duration:"35", color:"var(--accent)",   group:"Design" },
+  { project:"Harbor APIs",    owner:"Dev A",  dept:"Engineering",  phase:"Build",     status:"At Risk",
+    start:"2025-08-01", notes:"Backlog heavy",          color:"var(--accent-2)", group:"Engineering" },
+  { project:"Dock Mobile",    owner:"Dev B",  dept:"Engineering",  phase:"Build",     status:"On Track",
+    start:"2025-09-05", notes:"React Native spike",     color:"var(--accent-2)", group:"Engineering" },
+  { project:"Pilot UAT",      owner:"QA",     dept:"QA",          phase:"UAT",       status:"Pending",
+    start:"2025-11-01", notes:"Awaiting envs",          color:"var(--accent-3)", group:"QA" },
+  { project:"Launch & Train", owner:"Ops",    dept:"Ops",         phase:"Rollout",   status:"Planned",
+    start:"2026-02-10", notes:"Customer enablement",    color:"var(--accent-3)", group:"Ops" },
+];
+
+/* ================== UTILS ================== */
+const $ = s => document.querySelector(s);
+const fmt = d => d.toLocaleDateString(undefined,{month:'short',day:'2-digit'});
+const parse = s => new Date(s+'T00:00:00');
+
+function firstOfMonth(d){ return new Date(d.getFullYear(), d.getMonth(), 1); }
+function lastOfMonth(d){ return new Date(d.getFullYear(), d.getMonth()+1, 0); }
+function addMonths(d,n){ return new Date(d.getFullYear(), d.getMonth()+n, 1); }
+function monthsBetween(a,b){ return (b.getFullYear()-a.getFullYear())*12 + (b.getMonth()-a.getMonth()); }
+function monthFrac(date){ const s=firstOfMonth(date), e=lastOfMonth(date); return (date - s)/(e - s); }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+function groupCode(name){
+  if(!name) return 'O';
+  const words = String(name).trim().split(/\s+/);
+  const initials = words.map(w=>w[0]).join('').toUpperCase().replace(/[^A-Z]/g,'');
+  if (initials.length >= 2) return initials.slice(0,3); // e.g., QA, PM
+  return words[0].slice(0,3).toUpperCase();            // e.g., ENG, OPS, DES
+}
+/* Single gradient recipe everywhere for perfect consistency */
+function grad(color){ return `linear-gradient(135deg, ${color} 0%, rgba(0,0,0,.12) 100%)`; }
+
+/* ================== RANGE (center view around first/last starts) ================== */
+const minStart = items.reduce((m,t)=> parse(t.start) < m ? parse(t.start) : m, parse(items[0].start));
+const maxStart = items.reduce((m,t)=> parse(t.start) > m ? parse(t.start) : m, parse(items[0].start));
+
+/* pad one month around earliest/latest start */
+const rangeStart = addMonths(firstOfMonth(minStart), -1);
+const rangeEnd   = addMonths(firstOfMonth(maxStart), 1);
+const totalMonths = monthsBetween(rangeStart, rangeEnd) + 1;
+
+/* ================== DOM REFS ================== */
+const leftHead = $('#leftHead');
+const leftBody = $('#leftBody');
+const yearsHead = $('#yearsHead');
+const monthsHead = $('#monthsHead');
+const rowsEl = $('#rows');
+const markersEl = $('#markers');
+const metaEl = $('#meta');
+const tipEl = $('#tooltip');
+const legendEl = $('#legend');
+
+/* ================== LAYOUT: LEFT ================== */
+const leftTemplate = columns.map(c=> `${c.width}px`).join(' ');
+document.documentElement.style.setProperty('--left-template', leftTemplate);
+document.documentElement.style.setProperty('--left-w', columns.reduce((s,c)=> s + c.width, 0) + 'px');
+
+metaEl.textContent = `${fmt(rangeStart)} – ${fmt(rangeEnd)}`;
+leftHead.innerHTML = columns.map(c=> `<div class="left-hcell">${c.label}</div>`).join('');
+
+items.forEach(it=>{
+  const row = document.createElement('div');
+  row.className = 'left-row';
+  row.innerHTML = columns.map(c=>{
+    let val = it[c.key] ?? '';
+    if (c.key==='start') val = fmt(parse(it.start));
+    return `<div class="left-cell" title="${escapeHtml(String(val))}">${escapeHtml(String(val))}</div>`;
+  }).join('');
+  leftBody.appendChild(row);
+});
+
+/* ================== HEADERS: MONTHS + YEARS ================== */
+for(let i=0;i<totalMonths;i++){
+  const d = addMonths(rangeStart, i);
+  const cell = document.createElement('div');
+  cell.className = 'month-cell';
+  cell.textContent = d.toLocaleDateString(undefined,{month:'short'});
+  monthsHead.appendChild(cell);
+}
+
+(function buildYears(){
+  let i = 0;
+  while(i < totalMonths){
+    const d = addMonths(rangeStart, i);
+    const y = d.getFullYear();
+    let span = 0;
+    while(i + span < totalMonths && addMonths(rangeStart, i + span).getFullYear() === y){
+      span++;
+    }
+    const cell = document.createElement('div');
+    cell.className = 'year-cell';
+    cell.textContent = y;
+    cell.style.gridColumn = `span ${span}`;
+    yearsHead.appendChild(cell);
+    i += span;
+  }
+})();
+
+/* ================== GRID ROWS ================== */
+for(let r=0;r<items.length;r++){
+  const g = document.createElement('div');
+  g.className = 'row-grid';
+  for(let i=0;i<totalMonths;i++){
+    const d = addMonths(rangeStart, i);
+    const mcol = document.createElement('div');
+    mcol.className = 'mcol';
+    if (d.getMonth() % 3 === 0) mcol.classList.add('is-q'); // subtle quarterly emphasis
+    g.appendChild(mcol);
+  }
+  rowsEl.appendChild(g);
+}
+
+/* ================== LEGEND (AUTO FROM DATA) ================== */
+const groupMap = (() => {
+  const seen = new Map(); // groupName -> { color, code }
+  for (const it of items) {
+    const g = it.group || it.dept || 'Other';
+    if (!seen.has(g)) {
+      const color = it.color || 'var(--accent)';
+      const code = groupCode(g);
+      seen.set(g, { color, code });
+    }
+  }
+  return seen;
+})();
+
+(function buildLegend(){
+  legendEl.innerHTML = '';
+  for (const [name, info] of groupMap.entries()){
+    const el = document.createElement('div');
+    el.className = 'legend-item';
+    el.innerHTML = `
+      <span class="legend-swatch" style="background:${grad(info.color)}"></span>
+      <span>${escapeHtml(name)}</span>`;
+    legendEl.appendChild(el);
+  }
+})();
+
+/* ================== MARKERS (CIRCLES WITH GROUP CODE) ================== */
+const monthW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--month-w'), 10);
+const rowH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row-h'), 10);
+const markerSize = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--marker-size'), 10);
+
+items.forEach((it, idx)=>{
+  const s = parse(it.start);
+  const monthIdx = monthsBetween(rangeStart, firstOfMonth(s));
+  const fx = monthFrac(s);
+  const x = monthIdx * monthW + fx * monthW;
+  const y = idx * rowH + (rowH - markerSize)/2;
+
+  const groupName = it.group || it.dept || 'Other';
+  const meta = groupMap.get(groupName) || { color: it.color || 'var(--accent)', code: groupCode(groupName) };
+  const txt = meta.code;
+  const chars = Math.min(5, Math.max(1, txt.length));
+
+  const marker = document.createElement('div');
+  marker.className = 'marker';
+  marker.style.left = x + 'px';
+  marker.style.top  = y + 'px';
+  marker.style.background = grad(meta.color);  // same gradient recipe
+  marker.setAttribute('data-chars', String(chars));
+  marker.setAttribute('role','button');
+  marker.setAttribute('aria-label', `${it.project} – ${groupName} – ${s.toDateString()} (${txt})`);
+
+  const mtext = document.createElement('span');
+  mtext.className = 'mtext';
+  mtext.textContent = txt;
+  marker.appendChild(mtext);
+
+  marker.addEventListener('pointerenter', (ev)=> showTip(ev, it, groupName, txt));
+  marker.addEventListener('pointermove',  (ev)=> moveTip(ev));
+  marker.addEventListener('pointerleave', hideTip);
+
+  markersEl.appendChild(marker);
+});
+
+/* ================== TOOLTIP (bottom-of-cursor, glide, fade) ================== */
+let tipTargetX = 0, tipTargetY = 0;
+let tipCurX = 0, tipCurY = 0;
+let tipMoving = false;
+let tipVisible = false;
+let hideTimer = null;
+
+function showTip(ev, t, groupName, code){
+  tipEl.innerHTML = `
+    <div class="t-title">${escapeHtml(t.project || '')}</div>
+    <div class="tgrid">
+      <div>Group</div><div>${escapeHtml(groupName)} (${escapeHtml(code)})</div>
+      <div>Owner</div><div>${escapeHtml(t.owner || '—')}</div>
+      <div>Phase</div><div>${escapeHtml(t.phase || '—')}</div>
+      <div>Status</div><div>${escapeHtml(t.status || '—')}</div>
+      <div>Start</div><div>${fmt(parse(t.start))}</div>
+      <div>Notes</div><div>${escapeHtml(t.notes || '—')}</div>
+    </div>
+  `;
+  if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  if (!tipVisible){
+    tipEl.classList.add('visible');
+    tipEl.setAttribute('aria-hidden','false');
+    tipVisible = true;
+  }
+  const OFFSET = 2; // sit right at the bottom of the cursor
+  tipCurX = tipTargetX = ev.clientX;
+  tipCurY = tipTargetY = ev.clientY + OFFSET;
+  tipEl.style.left = tipCurX + 'px';
+  tipEl.style.top  = tipCurY + 'px';
+}
+
+function moveTip(ev){
+  const PADDING = 10;
+  const OFFSET = 2;
+  const { clientX: x, clientY: y } = ev;
+  const { innerWidth: w, innerHeight: h } = window;
+
+  const rect = tipEl.getBoundingClientRect();
+  const halfW = rect.width / 2 || 0;
+  const fullH = rect.height || 0;
+
+  let tx = x;
+  let ty = y + OFFSET;
+
+  // clamp for translateX(-50%)
+  tx = Math.max(PADDING + halfW, Math.min(w - PADDING - halfW, tx));
+
+  // clamp vertically
+  if (ty + fullH + PADDING > h) ty = Math.max(PADDING, h - PADDING - fullH);
+  if (ty < PADDING) ty = PADDING;
+
+  tipTargetX = tx;
+  tipTargetY = ty;
+
+  if (!tipMoving){
+    tipMoving = true;
+    requestAnimationFrame(animateTip);
+  }
+}
+
+function animateTip(){
+  tipCurX += (tipTargetX - tipCurX) * 0.25;
+  tipCurY += (tipTargetY - tipCurY) * 0.25;
+
+  tipEl.style.left = tipCurX + 'px';
+  tipEl.style.top  = tipCurY + 'px';
+
+  if (Math.abs(tipTargetX - tipCurX) > 0.5 || Math.abs(tipTargetY - tipCurY) > 0.5){
+    requestAnimationFrame(animateTip);
+  } else {
+    tipMoving = false;
+  }
+}
+
+function hideTip(){
+  tipEl.classList.remove('visible');
+  tipVisible = false;
+  hideTimer = setTimeout(()=>{
+    tipEl.setAttribute('aria-hidden','true');
+    hideTimer = null;
+  }, 200);
+}
+
+/* ================== INITIAL SCROLL ================== */
+window.addEventListener('load', ()=>{
+  const right = document.querySelector('.right');
+  const first = items.map(i=>parse(i.start)).sort((a,b)=>a-b)[0];
+  const idx = monthsBetween(rangeStart, firstOfMonth(first));
+  const x = idx * monthW + (monthFrac(first) * monthW);
+  right.scrollLeft = Math.max(0, x - right.clientWidth/2);
+});
+</script>
+</body>
+</html>
